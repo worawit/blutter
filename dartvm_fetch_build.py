@@ -47,6 +47,35 @@ class DartLibInfo:
         self.lib_name = f'dartvm{version}_{os_name}_{arch}'
 
 
+SHOREBIRD_CLASS_ALLOC_OLD = b"""    predefined_start_index_ = d->next_index();
+    intptr_t count = d->ReadUnsigned();
+    ClassTable* table = d->isolate_group()->class_table();"""
+SHOREBIRD_CLASS_ALLOC_NEW = b"""    predefined_start_index_ = d->next_index();
+    intptr_t count = d->ReadUnsigned();
+    // blutter: Shorebird's Dart fork writes one extra unsigned value (the number
+    // of class ids) before the predefined class count. A standard snapshot can
+    // never have more predefined classes than kNumPredefinedCids, so a larger
+    // value identifies the Shorebird layout.
+    if (count > kNumPredefinedCids) {
+      count = d->ReadUnsigned();
+    }
+    ClassTable* table = d->isolate_group()->class_table();"""
+
+def patch_shorebird_class_cluster(clonedir: str):
+    # Apps built with Shorebird (code push) use a forked Dart VM whose AOT snapshot
+    # has an extra value in the Class cluster. Teach the deserializer to accept both
+    # layouts. The patch is a no-op for standard snapshots.
+    path = os.path.join(clonedir, 'runtime', 'vm', 'app_snapshot.cc')
+    if not os.path.exists(path):
+        return
+    with open(path, 'rb') as f:
+        code = f.read()
+    if SHOREBIRD_CLASS_ALLOC_NEW in code or SHOREBIRD_CLASS_ALLOC_OLD not in code:
+        return
+    with open(path, 'wb') as f:
+        f.write(code.replace(SHOREBIRD_CLASS_ALLOC_OLD, SHOREBIRD_CLASS_ALLOC_NEW, 1))
+
+
 def checkout_dart(info: DartLibInfo):
     clonedir = os.path.join(SDK_DIR, 'v'+info.version)
 
@@ -116,7 +145,9 @@ def checkout_dart(info: DartLibInfo):
                         pos = mm.find(b'\nstatic_assert(sizeof(')
                         if pos != -1:
                             mm[pos+1:pos+3] = b'//'
-    
+
+    patch_shorebird_class_cluster(clonedir)
+
     return clonedir
 
 def cmake_dart(info: DartLibInfo, target_dir: str):
