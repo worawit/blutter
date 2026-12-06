@@ -13,8 +13,8 @@ DartLibrary::DartLibrary(const dart::Library& lib) : ptr(lib.ptr()), topClass(NU
 
 	if (lib.is_dart_scheme())
 		isInternal = true;
-	//else if (url.starts_with("package:flutter/src/") || url.starts_with("package:typed_data/src/") || url.starts_with("package:collection/src/"))
-	//	isInternal = true;
+	else if (url.starts_with("package:flutter/") || url.starts_with("package:flutter_localizations/"))
+		isInternal = true;
 	else
 		isInternal = false;
 
