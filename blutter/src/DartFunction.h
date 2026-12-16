@@ -68,6 +68,9 @@ public:
 
 	bool IsNative() const   { return is_native; }
 	bool IsClosure() const  { return is_closure; }
+	bool HasClosureDelayedTypeArguments() const { return hasClosureDelayedTypeArguments; }
+	int32_t ClosureContextOffset() const { return closureContextOffset; }
+	int32_t ClosureDelayedTypeArgumentsOffset() const { return closureDelayedTypeArgsOffset; }
 	bool IsFfi() const      { return is_ffi; }
 	bool IsStatic() const   { return is_static; }
 	bool IsConst() const    { return is_const; }
@@ -101,6 +104,9 @@ private:
 	bool is_const;
 	bool is_abstract;
 	bool is_async;
+	bool hasClosureDelayedTypeArguments{ false };
+	int32_t closureContextOffset{ 0 };
+	int32_t closureDelayedTypeArgsOffset{ 0 };
 
 	uint64_t payload_addr; // the start of whole function data (most of them are same as entry point)
 	uint64_t morphic_addr; // Monomorphic entry point (used for check class id before normal entry point)

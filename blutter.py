@@ -81,6 +81,16 @@ def find_compat_macro(dart_version: str, no_analysis: bool):
     macros = []
     include_path = os.path.join(PKG_INC_DIR, f'dartvm{dart_version}')
     vm_path = os.path.join(include_path, 'vm')
+
+    api_path = os.path.join(include_path, 'include', 'dart_api.h')
+    if os.path.exists(api_path):
+        with open(api_path, 'rb') as f:
+            api_header = f.read()
+            # Dart 3.13 merged VM and isolate snapshots into a single snapshot
+            # (_kDartSnapshotData/_kDartSnapshotText) and removed the VM snapshot
+            # fields from Dart_InitializeParams.
+            if b'kSnapshotDataAsmSymbol' in api_header and b'kVmSnapshotDataAsmSymbol' not in api_header:
+                macros.append('-DDART_UNIFIED_SNAPSHOT=1')
     with open(os.path.join(vm_path, 'class_id.h'), 'rb') as f:
         mm = mmap.mmap(f.fileno(), 0, access = mmap.ACCESS_READ)
         # Rename the default implementation classes of Map and Set https://github.com/dart-lang/sdk/commit/a2de36e708b8a8e15d3bd49eef2cede57e649436
@@ -122,6 +132,19 @@ def find_compat_macro(dart_version: str, no_analysis: bool):
         # https://github.com/dart-lang/sdk/commit/b9b341f4a71b3ac8c9810eb24e318287798457ae#diff-545efb05c0f9e7191a855bca5e463f8f7f68079f74056f0040196c666b3bb8f0
         if mm.find(b'build_generic_method_extractor_code)') == -1:
             macros.append('-DNO_METHOD_EXTRACTOR_STUB=1')
+        # Dart 3.13 removed the separate object-store stub list and moved all
+        # stubs into StubCode/VM_STUB_CODE_LIST.
+        if mm.find(b'OBJECT_STORE_STUB_CODE_LIST') == -1:
+            macros.append('-DDART_UNIFIED_STUB_CODE_LIST=1')
+
+    offsets_path = os.path.join(vm_path, 'compiler', 'runtime_offsets_extracted.h')
+    if os.path.exists(offsets_path):
+        with open(offsets_path, 'rb') as f:
+            offsets_header = f.read()
+            # Dart 3.13 made Closure variable-length: type arguments and context
+            # are now stored in a trailing elements array instead of fixed fields.
+            if b'AOT_Closure_elements_start_offset' in offsets_header:
+                macros.append('-DDART_VARIABLE_CLOSURE_LAYOUT=1')
 
     with open(os.path.join(vm_path, 'object.h'), 'rb') as f:
         mm = mmap.mmap(f.fileno(), 0, access = mmap.ACCESS_READ)
