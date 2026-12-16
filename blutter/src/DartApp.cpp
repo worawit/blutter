@@ -301,6 +301,7 @@ void DartApp::loadStubs(dart::ObjectStore* store)
 
 	// Note: some stub might contain multiple of duplicated stubs
 	// these stubs are called "_iso_stub_" in runtime/vm/stub_code.cc
+#ifndef DART_UNIFIED_STUB_CODE_LIST
 #define DO(member, name) \
 	ptr = store->member(); \
 	code = ptr; \
@@ -317,10 +318,13 @@ void DartApp::loadStubs(dart::ObjectStore* store)
 	
 	code = store->throw_stub();
 	throwStubAddr = code.EntryPoint();
+#endif
 
 	// load VM stub code
 	// the dart entry point "static void main()" is a LazyCompileVMStub which call "main" stub (a real main)
+#ifndef DART_UNIFIED_STUB_CODE_LIST
 	ASSERT(dart::StubCode::HasBeenInitialized());
+#endif
 #define DO(name) {\
 		const auto& code = dart::StubCode::name(); \
 		ep_addr = code.EntryPoint() - base(); \
@@ -586,7 +590,26 @@ void DartApp::finalizeFunctionsInfo()
 			continue;
 		const auto& sig = dart::FunctionType::Handle(sigPtr);
 		if (!sig.IsNull()) {
-			dartFn->Signature().returnType = TypeDb()->FindOrAdd(sig.result_type());
+			const auto resultTypePtr = sig.result_type();
+			// Dart 3.13 can contain placeholder signatures (with a null result
+			// type) for synthetic functions that have no code. Only hand real
+			// abstract types (the ones DartTypeDb knows how to handle) to the
+			// type database.
+			const auto resultTypeCid = resultTypePtr.GetClassId();
+			const bool isValidResultType =
+				resultTypeCid == dart::kTypeCid ||
+				resultTypeCid == dart::kFunctionTypeCid ||
+				resultTypeCid == dart::kTypeParameterCid
+#ifdef HAS_RECORD_TYPE
+				|| resultTypeCid == dart::kRecordTypeCid
+#endif
+#ifdef HAS_TYPE_REF
+				|| resultTypeCid == dart::kTypeRefCid
+#endif
+				;
+			if (!isValidResultType)
+				continue;
+			dartFn->Signature().returnType = TypeDb()->FindOrAdd(resultTypePtr);
 
 			// function type paramaters
 			const auto& type_params = dart::TypeParameters::Handle(sig.type_parameters());

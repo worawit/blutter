@@ -10,14 +10,32 @@ class DartStub : public DartFnBase
 {
 public:
 	enum Kind : int32_t {
+#ifndef DART_UNIFIED_STUB_CODE_LIST
 #define DO(member, name) name ## Stub,
 		OBJECT_STORE_STUB_CODE_LIST(DO)
 #undef DO
+#endif
 		BuildNonGenericMethodExtractorStub,
 		BuildGenericMethodExtractorStub,
 #define DO(name) name ## VMStub,
 		VM_STUB_CODE_LIST(DO)
 #undef DO
+#ifdef DART_UNIFIED_STUB_CODE_LIST
+		// Older Dart versions had these as separate object-store stubs. They
+		// are now all part of VM_STUB_CODE_LIST; keep the old names as aliases
+		// for code analysis.
+		InitAsyncStub = InitAsyncVMStub,
+		DefaultTypeTestStub = DefaultTypeTestVMStub,
+		DefaultNullableTypeTestStub = DefaultNullableTypeTestVMStub,
+		AllocateMintSharedWithFPURegsStub = AllocateMintSharedWithFPURegsVMStub,
+		AllocateMintSharedWithoutFPURegsStub = AllocateMintSharedWithoutFPURegsVMStub,
+		InitLateStaticFieldStub = InitLateStaticFieldVMStub,
+		InitLateFinalStaticFieldStub = InitLateFinalStaticFieldVMStub,
+		LateInitializationErrorSharedWithFPURegsStub = LateInitializationErrorSharedWithFPURegsVMStub,
+		LateInitializationErrorSharedWithoutFPURegsStub = LateInitializationErrorSharedWithoutFPURegsVMStub,
+		WriteBarrierWrappersStub = WriteBarrierWrappersVMStub,
+		ArrayWriteBarrierStub = ArrayWriteBarrierVMStub,
+#endif
 		SharedStub,
 		AllocateUserObjectStub,
 		TypeCheckStub,

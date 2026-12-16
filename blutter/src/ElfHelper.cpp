@@ -86,8 +86,13 @@ LibAppInfo ElfHelper::findSnapshots(const uint8_t* elf)
 			// we want only .dynstr for .dynsym
 			const char* strtab = (const char*)elf + section->file_offset;
 			const char* last = strtab + section->file_size;
-			const char* s_first = kVmSnapshotDataAsmSymbol;
-			const char* s_last = s_first + strlen(kVmSnapshotDataAsmSymbol) + 1;
+#ifdef DART_UNIFIED_SNAPSHOT
+			const char* snapshot_symbol = kSnapshotDataAsmSymbol;
+#else
+			const char* snapshot_symbol = kVmSnapshotDataAsmSymbol;
+#endif
+			const char* s_first = snapshot_symbol;
+			const char* s_last = s_first + strlen(snapshot_symbol) + 1;
 			//if (memmem(strtab, section->s_size, kVmSnapshotDataAsmSymbol, strlen(kVmSnapshotDataAsmSymbol))) {
 			if (std::search(strtab, last, s_first, s_last) != last) {
 				// found it
@@ -105,6 +110,35 @@ LibAppInfo ElfHelper::findSnapshots(const uint8_t* elf)
 	}
 
 	// find the required symbol addresses
+#ifdef DART_UNIFIED_SNAPSHOT
+	const uint8_t* snapshot_data = nullptr;
+	const uint8_t* snapshot_text = nullptr;
+	for (; dynsym < dynsym_end; dynsym++) {
+		if (dynsym->info == 0)
+			continue;
+
+		const char* name = dynstr + dynsym->name;
+		if (strcmp(name, kSnapshotDataAsmSymbol) == 0) {
+			snapshot_data = elf + dynsym->value;
+		}
+		else if (strcmp(name, kSnapshotTextAsmSymbol) == 0) {
+			snapshot_text = elf + dynsym->value;
+		}
+	}
+
+	if (snapshot_data == nullptr)
+		throw std::invalid_argument("ELF: Cannot find Dart Snapshot Data");
+	if (snapshot_text == nullptr)
+		throw std::invalid_argument("ELF: Cannot find Dart Snapshot Text");
+
+	return LibAppInfo{
+		.lib = elf,
+		.vm_snapshot_data = nullptr,
+		.vm_snapshot_instructions = nullptr,
+		.isolate_snapshot_data = snapshot_data,
+		.isolate_snapshot_instructions = snapshot_text,
+	};
+#else
 	const uint8_t* vm_snapshot_data = nullptr;
 	const uint8_t* vm_snapshot_instructions = nullptr;
 	const uint8_t* isolate_snapshot_data = nullptr;
@@ -145,6 +179,7 @@ LibAppInfo ElfHelper::findSnapshots(const uint8_t* elf)
 		.isolate_snapshot_data = isolate_snapshot_data,
 		.isolate_snapshot_instructions = isolate_snapshot_instructions,
 	};
+#endif
 }
 
 LibAppInfo ElfHelper::MapLibAppSo(const char* path)

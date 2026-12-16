@@ -90,6 +90,26 @@ DartFunction::DartFunction(DartClass& cls, const dart::FunctionPtr ptr) : DartFn
 	// closure parent (what function use this closure)
 	if (is_closure) {
 		is_static = func.is_static();
+#ifdef DART_VARIABLE_CLOSURE_LAYOUT
+		hasClosureDelayedTypeArguments = func.IsGeneric();
+		const bool hasInstantiatorTypeArgs =
+			!func.HasInstantiatedSignature(dart::kCurrentClass);
+		const bool hasFunctionTypeArgs = func.HasGenericParent();
+		const int32_t contextIndex =
+			(hasClosureDelayedTypeArguments ? 1 : 0) +
+			(hasInstantiatorTypeArgs ? 1 : 0) +
+			(hasFunctionTypeArgs ? 1 : 0);
+		closureContextOffset =
+			AOT_Closure_elements_start_offset + AOT_Closure_element_size * contextIndex;
+		closureDelayedTypeArgsOffset =
+			AOT_Closure_elements_start_offset +
+			AOT_Closure_element_size * dart::UntaggedClosure::kDelayedTypeArgumentsIndex;
+#else
+		// The old fixed closure layout is still handled by the original code
+		// using the AOT_Closure_* offsets directly; these fields are only used
+		// by the variable-layout path.
+		hasClosureDelayedTypeArguments = true;
+#endif
 		auto parentPtr = func.parent_function();
 		if ((intptr_t)parentPtr != (intptr_t)dart::Function::null()) {
 			//auto outmost_parent = func.GetOutermostFunction();

@@ -2001,7 +2001,12 @@ std::unique_ptr<SetupParametersInstr> FunctionAnalyzer::processPrologueParameter
 
 	// PrologueBuilder::BuildClosureContextHandling()
 	// closure context handling
-	if (dartFn->IsClosure() && insn.id() == ARM64_INS_LDUR && insn.ops(1).mem.disp == AOT_Closure_context_offset - dart::kHeapObjectTag) {
+#ifdef DART_VARIABLE_CLOSURE_LAYOUT
+	const int32_t closureContextDisp = dartFn->ClosureContextOffset() - dart::kHeapObjectTag;
+#else
+	const int32_t closureContextDisp = AOT_Closure_context_offset - dart::kHeapObjectTag;
+#endif
+	if (dartFn->IsClosure() && insn.id() == ARM64_INS_LDUR && insn.ops(1).mem.disp == closureContextDisp) {
 		const auto arg1Reg = [&] {
 			if (fnInfo->params.numFixedParam > 0) {
 				return fnInfo->params[0].valReg;
@@ -2039,7 +2044,17 @@ std::unique_ptr<SetupParametersInstr> FunctionAnalyzer::processPrologueParameter
 		handleInitialization();
 
 	// closure delayed type arguments
-	if (dartFn->IsClosure()) {
+#ifdef DART_VARIABLE_CLOSURE_LAYOUT
+	const int32_t closureDelayedTypeArgDisp =
+		dartFn->ClosureDelayedTypeArgumentsOffset() - dart::kHeapObjectTag;
+	const bool checkClosureDelayedTypeArgs =
+		dartFn->IsClosure() && dartFn->HasClosureDelayedTypeArguments();
+#else
+	const int32_t closureDelayedTypeArgDisp =
+		AOT_Closure_delayed_type_arguments_offset - dart::kHeapObjectTag;
+	const bool checkClosureDelayedTypeArgs = dartFn->IsClosure();
+#endif
+	if (checkClosureDelayedTypeArgs) {
 		const auto save_ins = insn.Current();
 
 		const auto arg1Reg = [&] {
@@ -2050,7 +2065,7 @@ std::unique_ptr<SetupParametersInstr> FunctionAnalyzer::processPrologueParameter
 				a1reg = insn.ops(0).reg;
 				++insn;
 			}
-			if (insn.id() == ARM64_INS_LDUR && insn.ops(1).mem.disp == AOT_Closure_delayed_type_arguments_offset - dart::kHeapObjectTag) {
+			if (insn.id() == ARM64_INS_LDUR && insn.ops(1).mem.disp == closureDelayedTypeArgDisp) {
 				if (a1reg != ARM64_REG_INVALID) {
 					// TODO: calculate a number of function parameter
 					return A64::Register{ a1reg };
